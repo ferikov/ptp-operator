@@ -472,9 +472,33 @@ if [[ "$RUN_PHASE" == "all" || "$RUN_PHASE" == "deploy" ]]; then
         exit 1
     fi
 
+    # Capture l2discovery pod logs continuously: the test suite deletes the
+    # l2discovery namespace after discovery, so the raw JSON reports (which
+    # show per-interface Remote MACs) are lost unless grabbed while the pods
+    # run. Best-effort snapshots every 3s; the last one per pod is complete.
+    step "Watching l2discovery pod logs (background)"
+    L2LOG_DIR=/tmp/artifacts/netdevsim-diagnostics/l2discovery
+    mkdir -p "$L2LOG_DIR"
+    (
+        while sleep 3; do
+            for p in $(kubectl -n l2discovery get pods -o name 2>/dev/null); do
+                kubectl -n l2discovery logs "${p#pod/}" \
+                    >"$L2LOG_DIR/${p#pod/}.log" 2>/dev/null || true
+            done
+            kubectl -n l2discovery get pods -o wide \
+                >"$L2LOG_DIR/pods.txt" 2>/dev/null || true
+        done
+    ) &
+    L2LOG_PID=$!
+
     ./run-tests.sh --kind serial --mode "$TEST_MODES" \
       --linuxptp-daemon-image "$IMG_PREFIX:lptpd" \
       --must-gather-image "$IMG_PREFIX:ptpmg" \
       --debug-image "$IMG_PREFIX:debug"
+    TESTS_RC=$?
+
+    kill "$L2LOG_PID" 2>/dev/null || true
+    wait "$L2LOG_PID" 2>/dev/null || true
+    exit "$TESTS_RC"
 
 fi
