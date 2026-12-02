@@ -463,6 +463,15 @@ if [[ "$RUN_PHASE" == "all" || "$RUN_PHASE" == "deploy" ]]; then
     step "Listing openshift-ptp pods"
     run_ind kubectl get pods -n openshift-ptp -o wide
 
+    # Re-verify the netdevsim links after the full deployment, right before
+    # the test suite runs its L2 discovery; catches links that died between
+    # topology creation and test start.
+    step "Verifying netdevsim links (pre-test)"
+    if ! ./verify-netdevsim-links.sh pre-test; then
+        echo "netdevsim link verification failed (pre-test)" >&2
+        exit 1
+    fi
+
     ./run-tests.sh --kind serial --mode "$TEST_MODES" \
       --linuxptp-daemon-image "$IMG_PREFIX:lptpd" \
       --must-gather-image "$IMG_PREFIX:ptpmg" \

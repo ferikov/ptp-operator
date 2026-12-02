@@ -63,3 +63,8 @@ kubectl create namespace openshift-ptp
 if [[ "${DKMS_MODE:-}" == "true" && "${PTP_VRT_ENABLE:-true}" == "true" ]]; then
     ./create-vrt-clocks.sh
 fi
+
+# Capture PCI bus diagnostics and verify all netdevsim pairs pass frames.
+# Fails fast when a pair is dead instead of surfacing as an L2 discovery
+# failure much later in the test suite.
+./verify-netdevsim-links.sh deploy
